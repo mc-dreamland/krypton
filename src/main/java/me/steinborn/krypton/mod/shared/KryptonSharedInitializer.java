@@ -1,12 +1,13 @@
 package me.steinborn.krypton.mod.shared;
 
 import com.velocitypowered.natives.util.Natives;
-import io.netty.util.ResourceLeakDetector;
-import net.fabricmc.api.ModInitializer;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.common.Mod;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-public class KryptonSharedInitializer implements ModInitializer {
+@Mod("krypton")
+public class KryptonSharedInitializer {
     private static final Logger LOGGER = LogManager.getLogger(KryptonSharedInitializer.class);
 
     static {
@@ -22,8 +23,13 @@ public class KryptonSharedInitializer implements ModInitializer {
         }
     }
 
-    @Override
-    public void onInitialize() {
-		LOGGER.info("Compression will use {}, encryption will use {}", Natives.compress.getLoadedVariant(), Natives.cipher.getLoadedVariant());
+    public KryptonSharedInitializer(Dist dist) {
+        LOGGER.info("Compression will use {}, encryption will use {}", Natives.compress.getLoadedVariant(), Natives.cipher.getLoadedVariant());
+        if (dist == Dist.CLIENT) {
+            LOGGER.info("Krypton is now accelerating your Minecraft client's networking stack \uD83D\uDE80");
+            LOGGER.info("Note that Krypton is most effective on servers, not the client.");
+        } else if (dist == Dist.DEDICATED_SERVER) {
+            LOGGER.info("Krypton is now accelerating your Minecraft server's networking stack \uD83D\uDE80");
+        }
     }
 }

@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+    id 'net.neoforged.moddev' version '2.0.150'
     id 'maven-publish'
 }
 
@@ -16,18 +16,15 @@ base {
     archivesName = project.archives_base_name
 }
 
-configurations {
-    shade.transitive = false
-}
-
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter-api:6.0.3'
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:6.0.3'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:6.0.3'
 
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation include("com.velocitypowered:velocity-native:4.3.2-SNAPSHOT")
+    jarJar(implementation("com.velocitypowered:velocity-native:3.5.0-SNAPSHOT") {
+        // Minecraft supplies Netty at runtime.
+        exclude group: 'io.netty'
+    })
 }
 
 test {
@@ -35,10 +32,14 @@ test {
 }
 
 processResources {
-    inputs.property "version", project.version
-
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version
+    def properties = [
+        version: project.version,
+        minecraft_version_range: project.minecraft_version_range,
+        neo_version_range: project.neo_version_range
+    ]
+    inputs.properties properties
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand properties
     }
 }
 
@@ -50,13 +51,9 @@ tasks.withType(JavaCompile) {
 }
 
 java {
-    // Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-    // if it is present.
-    // If you remove this line, sources will not be generated.
     withSourcesJar()
 
-    sourceCompatibility = JavaVersion.VERSION_25
-    targetCompatibility = JavaVersion.VERSION_25
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
 }
 
 jar {
@@ -72,9 +69,29 @@ publishing {
     }
 }
 
-loom {
-    runs.configureEach {
-        systemProperties.put("io.netty.transport.noNative", "true")
+neoForge {
+    version = project.neo_version
+    validateAccessTransformers = true
+    accessTransformers = files('src/main/resources/META-INF/accesstransformer.cfg')
+
+    runs {
+        client {
+            client()
+            gameDirectory = project.file("run/${project.minecraft_version}/client")
+        }
+        server {
+            server()
+            gameDirectory = project.file("run/${project.minecraft_version}/server")
+            programArgument '--nogui'
+        }
+        configureEach {
+            systemProperty 'io.netty.transport.noNative', 'true'
+        }
     }
-    accessWidenerPath = file("src/main/resources/krypton.accesswidener")
+
+    mods {
+        krypton {
+            sourceSet sourceSets.main
+        }
+    }
 }

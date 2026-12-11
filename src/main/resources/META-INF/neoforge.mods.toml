@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="LGPL-3.0"
+
+[[mods]]
+modId="krypton"
+version="${version}"
+displayName="Krypton"
+authors="tuxed"
+displayURL="https://github.com/astei/krypton"
+description="A NeoForge mod that optimizes the Minecraft networking stack and entity tracker."
+logoFile="assets/krypton/icon.png"
+
+[[dependencies.krypton]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_version_range}"
+side="BOTH"
+
+[[dependencies.krypton]]
+modId="neoforge"
+type="required"
+versionRange="${neo_version_range}"
+side="BOTH"
+
+[[mixins]]
+config="krypton.mixins.json"

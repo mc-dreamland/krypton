@@ -3,7 +3,7 @@ package me.steinborn.krypton.mixin.shared.network.pipeline.compression;
 import com.velocitypowered.natives.compression.VelocityCompressor;
 import com.velocitypowered.natives.util.Natives;
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelPipeline;
 import me.steinborn.krypton.mod.shared.misc.KryptonPipelineEvent;
 import me.steinborn.krypton.mod.shared.network.compression.MinecraftCompressDecoder;
 import me.steinborn.krypton.mod.shared.network.compression.MinecraftCompressEncoder;
@@ -21,52 +21,47 @@ public class ConnectionMixin {
     @Shadow
     private Channel channel;
 
-    @Inject(method = "setupInboundCompression", at = @At("HEAD"), cancellable = true)
-    public void setupInboundCompression$replace(final int threshold, final boolean validateDecompressed, final CallbackInfo ci) {
-        ChannelHandler existingVelocityDecompressor = this.channel.pipeline().get("decompress");
-        if (existingVelocityDecompressor instanceof MinecraftCompressDecoder compressionDecoder) {
-            compressionDecoder.setThreshold(threshold, validateDecompressed);
-            this.channel.pipeline().fireUserEventTriggered(KryptonPipelineEvent.COMPRESSION_THRESHOLD_UPDATED);
-        } else {
-            if (isKryptonOrVanillaDecompressor(this.channel.pipeline().get("decompress"))) {
-                this.channel.pipeline().remove("decompress");
+    @Inject(method = "setupCompression", at = @At("HEAD"), cancellable = true)
+    private void useKryptonCompression(int threshold, boolean validate, CallbackInfo ci) {
+        ChannelPipeline pipeline = this.channel.pipeline();
+        var decompressor = pipeline.get("decompress");
+        var compressor = pipeline.get("compress");
+
+        if (threshold < 0) {
+            if (decompressor instanceof MinecraftCompressDecoder || decompressor instanceof CompressionDecoder) {
+                pipeline.remove("decompress");
             }
-            VelocityCompressor compressor = Natives.compress.get().create(4);
-            MinecraftCompressDecoder decoder = new MinecraftCompressDecoder(threshold, validateDecompressed, compressor);
-            this.channel.pipeline().addAfter("splitter", "decompress", decoder);
+            if (compressor instanceof MinecraftCompressEncoder || compressor instanceof CompressionEncoder) {
+                pipeline.remove("compress");
+            }
+            pipeline.fireUserEventTriggered(KryptonPipelineEvent.COMPRESSION_DISABLED);
+        } else {
+            if (decompressor instanceof MinecraftCompressDecoder decoder) {
+                decoder.setThreshold(threshold, validate);
+                pipeline.fireUserEventTriggered(KryptonPipelineEvent.COMPRESSION_THRESHOLD_UPDATED);
+            } else {
+                VelocityCompressor nativeDecoder = Natives.compress.get().create(4);
+                MinecraftCompressDecoder decoder = new MinecraftCompressDecoder(threshold, validate, nativeDecoder);
+                if (decompressor instanceof CompressionDecoder) {
+                    pipeline.replace(decompressor, "decompress", decoder);
+                } else {
+                    pipeline.addAfter("splitter", "decompress", decoder);
+                }
+            }
+
+            if (compressor instanceof MinecraftCompressEncoder encoder) {
+                encoder.setThreshold(threshold);
+                pipeline.fireUserEventTriggered(KryptonPipelineEvent.COMPRESSION_THRESHOLD_UPDATED);
+            } else {
+                VelocityCompressor nativeEncoder = Natives.compress.get().create(4);
+                MinecraftCompressEncoder encoder = new MinecraftCompressEncoder(threshold, nativeEncoder);
+                if (compressor instanceof CompressionEncoder) {
+                    pipeline.replace(compressor, "compress", encoder);
+                } else {
+                    pipeline.addAfter("prepender", "compress", encoder);
+                }
+            }
         }
         ci.cancel();
-    }
-
-    @Inject(method = "setupOutboundCompression", at = @At("HEAD"), cancellable = true)
-    public void setupOutboundCompression$replace(final int threshold, final CallbackInfo ci) {
-        ChannelHandler existingVelocityCompressor = this.channel.pipeline().get("compress");
-        if (existingVelocityCompressor instanceof MinecraftCompressEncoder compressionEncoder) {
-            compressionEncoder.setThreshold(threshold);
-            this.channel.pipeline().fireUserEventTriggered(KryptonPipelineEvent.COMPRESSION_THRESHOLD_UPDATED);
-        } else {
-            if (isKryptonOrVanillaCompressor(this.channel.pipeline().get("compress"))) {
-                this.channel.pipeline().remove("compress");
-            }
-            VelocityCompressor compressor = Natives.compress.get().create(4);
-            MinecraftCompressEncoder encoder = new MinecraftCompressEncoder(threshold, compressor);
-            this.channel.pipeline().addAfter("prepender", "compress", encoder);
-        }
-        ci.cancel();
-    }
-
-    @Inject(method = "setupCompression", at = @At("RETURN"))
-    public void setupCompression$injectDisableEvent(int compressionThreshold, boolean validate, CallbackInfo ci) {
-        if (compressionThreshold < 0) {
-            this.channel.pipeline().fireUserEventTriggered(KryptonPipelineEvent.COMPRESSION_DISABLED);
-        }
-    }
-
-    private static boolean isKryptonOrVanillaDecompressor(Object o) {
-        return o instanceof CompressionDecoder || o instanceof MinecraftCompressDecoder;
-    }
-
-    private static boolean isKryptonOrVanillaCompressor(Object o) {
-        return o instanceof CompressionEncoder || o instanceof MinecraftCompressEncoder;
     }
 }
